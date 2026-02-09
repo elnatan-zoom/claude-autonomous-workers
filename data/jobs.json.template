@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "jobs": {},
+  "statistics": {
+    "total_jobs": 0,
+    "successful_merges": 0,
+    "abandoned": 0,
+    "failed": 0
+  }
+}

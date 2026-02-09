@@ -1,0 +1,15 @@
+# Data files (generated per-repo)
+data/jobs.json
+data/dashboard.html
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# Logs
+*.log
