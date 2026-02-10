@@ -309,10 +309,10 @@ body { font-family: var(--sans); background: var(--bg); color: var(--text); line
 .tl-gridlines { position: absolute; top: 0; left: 0; right: 0; bottom: 0; pointer-events: none; }
 .tl-gridline { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--border); opacity: 0.35; }
 .tl-now-line { position: absolute; top: 0; bottom: 0; width: 1.5px; background: var(--red); opacity: 0.5; }
-.swim-lane { display: flex; align-items: center; min-height: 28px; margin-bottom: 2px; min-width: 600px; }
-.lane-label { width: 90px; flex-shrink: 0; font-size: 11px; color: var(--text2); text-transform: capitalize; font-weight: 600; }
-.lane-track { flex: 1; position: relative; height: 20px; }
-.lane-bar { position: absolute; height: 16px; border-radius: 3px; top: 2px; cursor: pointer; opacity: 0.8; transition: opacity 0.1s; min-width: 3px; }
+.swim-lane { display: flex; align-items: flex-start; min-height: 28px; margin-bottom: 2px; min-width: 600px; }
+.lane-label { width: 90px; flex-shrink: 0; font-size: 11px; color: var(--text2); text-transform: capitalize; font-weight: 600; padding-top: 4px; }
+.lane-track { flex: 1; position: relative; }
+.lane-bar { position: absolute; height: 16px; border-radius: 3px; cursor: pointer; opacity: 0.8; transition: opacity 0.1s; min-width: 3px; }
 .lane-bar:hover { opacity: 1; z-index: 10; }
 .tl-empty { color: var(--text3); font-size: 12px; padding: 16px; text-align: center; }
 
@@ -842,22 +842,40 @@ function renderTimeline() {
   if (nowT >= minT && nowT <= maxT) grid += '<div class="tl-now-line" style="left:'+((nowT-minT)/range*100)+'%"></div>';
   grid += '</div>';
 
-  // Lanes
+  // Lanes — with sub-row collision detection for overlapping bars
   const byP = {};
   visible.forEach(j => { const p = j.persona||"unknown"; (byP[p] = byP[p]||[]).push(j); });
   let lanes = "";
   const pkeys = Object.keys(byP).sort();
+  const ROW_H = 20; // px per sub-row (16px bar + 4px gap)
   if (!pkeys.length) lanes = '<div class="tl-empty">No jobs in this window</div>';
   for (const p of pkeys) {
-    let bars = grid;
-    for (const j of byP[p]) {
+    // Compute pixel-range for each bar, then assign sub-rows
+    const items = byP[p].map(j => {
       const s = new Date(j.created_at).getTime(), e = new Date(j.ended_at||j.merged_at||j.created_at).getTime();
       const cs = Math.max(s,minT), ce = Math.min(e,maxT);
       const l = ((cs-minT)/range)*100, w = Math.max(((ce-cs)/range)*100, 0.3);
-      const c = STATUS_COLORS[j.status]||"#888";
-      bars += '<div class="lane-bar" style="left:'+l+'%;width:'+w+'%;background:'+c+'" data-tt-id="'+escHtml(j.id)+'" data-tt-task="'+escHtml((j.task||"").substring(0,80))+'" data-tt-meta="'+fmtDate(j.created_at)+' \u00b7 '+statusLabel(j.status)+(j.duration_min!=null?' \u00b7 '+fmtDuration(j.duration_min):'')+'" onmouseenter="showTlTooltip(event)" onmouseleave="hideTlTooltip()"></div>';
+      return { j, l, w, cs, ce, row: 0 };
+    });
+    // Sort by start time then assign rows greedily
+    items.sort((a,b) => a.cs - b.cs);
+    const rowEnds = []; // rowEnds[r] = rightmost end-time in row r
+    for (const it of items) {
+      let placed = false;
+      for (let r = 0; r < rowEnds.length; r++) {
+        if (it.cs >= rowEnds[r]) { it.row = r; rowEnds[r] = it.ce; placed = true; break; }
+      }
+      if (!placed) { it.row = rowEnds.length; rowEnds.push(it.ce); }
     }
-    lanes += '<div class="swim-lane"><span class="lane-label">'+escHtml(p)+'</span><div class="lane-track">'+bars+'</div></div>';
+    const numRows = Math.max(rowEnds.length, 1);
+    const trackH = numRows * ROW_H;
+    let bars = grid;
+    for (const it of items) {
+      const c = STATUS_COLORS[it.j.status]||"#888";
+      const top = it.row * ROW_H + 2;
+      bars += '<div class="lane-bar" style="left:'+it.l+'%;width:'+it.w+'%;top:'+top+'px;background:'+c+'" data-tt-id="'+escHtml(it.j.id)+'" data-tt-task="'+escHtml((it.j.task||"").substring(0,80))+'" data-tt-meta="'+fmtDate(it.j.created_at)+' \u00b7 '+statusLabel(it.j.status)+(it.j.duration_min!=null?' \u00b7 '+fmtDuration(it.j.duration_min):'')+'" onmouseenter="showTlTooltip(event)" onmouseleave="hideTlTooltip()"></div>';
+    }
+    lanes += '<div class="swim-lane"><span class="lane-label">'+escHtml(p)+'</span><div class="lane-track" style="height:'+trackH+'px">'+bars+'</div></div>';
   }
 
   // Period summary table
