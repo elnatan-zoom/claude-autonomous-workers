@@ -24,10 +24,10 @@ WORKFLOW:
 
 EXIT PROTOCOL (run this when your task is complete):
 ```bash
-{REPO_ROOT}/.autonomous-workers/scripts/update-job.sh {JOB_ID} commits "$(git rev-list --count main..HEAD)"
-{REPO_ROOT}/.autonomous-workers/scripts/update-job.sh {JOB_ID} files_changed "$(git diff --name-only main..HEAD | jq -R . | jq -s .)"
-{REPO_ROOT}/.autonomous-workers/scripts/update-job.sh {JOB_ID} status completed
-{REPO_ROOT}/.autonomous-workers/scripts/update-job.sh {JOB_ID} ended_at "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+python {REPO_ROOT}/.autonomous-workers/scripts/jobs.py update {JOB_ID} commits "$(git rev-list --count main..HEAD)"
+python {REPO_ROOT}/.autonomous-workers/scripts/jobs.py update {JOB_ID} files_changed "$(git diff --name-only main..HEAD | python -c "import sys,json; print(json.dumps(sys.stdin.read().splitlines()))")"
+python {REPO_ROOT}/.autonomous-workers/scripts/jobs.py update {JOB_ID} status completed
+python {REPO_ROOT}/.autonomous-workers/scripts/jobs.py update {JOB_ID} ended_at "$(python -c "from datetime import datetime,timezone; print(datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'))")"
 ```
 This updates jobs.json in the main repo so your status is immediately visible.
 

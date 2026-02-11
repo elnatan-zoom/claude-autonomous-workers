@@ -37,10 +37,7 @@ Merges the autonomous worker's branch into main, then cleans up the worktree and
 ## Implementation Steps
 
 ### Step 1: Validate Job
-```bash
-./.autonomous-workers/scripts/check-session.sh "$JOB_ID"
-```
-Verify:
+Read `.autonomous-workers/data/jobs.json` and verify:
 - Job exists
 - Status is completed (not running)
 - Branch exists
@@ -79,8 +76,8 @@ If conflicts:
 
 ### Step 7: Update Registry
 ```bash
-./.autonomous-workers/scripts/update-job.sh "$JOB_ID" status merged
-./.autonomous-workers/scripts/update-job.sh "$JOB_ID" merged_at "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+python .autonomous-workers/scripts/jobs.py update "$JOB_ID" status merged
+python .autonomous-workers/scripts/jobs.py update "$JOB_ID" merged_at "$(python -c "from datetime import datetime,timezone; print(datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'))")"
 ```
 
 ### Step 8: Report Success

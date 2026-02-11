@@ -62,10 +62,8 @@ Actions:
 ## Implementation Steps
 
 ### Step 1: Validate Job Exists
-```bash
-./.autonomous-workers/scripts/check-session.sh "$JOB_ID"
-```
-Verify job is in completed/failed state (not running).
+Read `.autonomous-workers/data/jobs.json` and verify the job exists.
+Check it is in completed/failed state (not running). If running, inform the user.
 
 ### Step 2: Get Changed Files
 ```bash

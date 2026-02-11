@@ -12,7 +12,7 @@ Check the status of all autonomous workers.
 ## Description
 
 Shows the current state of autonomous workers:
-- Running jobs (with tmux session active)
+- Running jobs (JSONL recently modified)
 - Completed jobs (ready for review)
 - Failed jobs (with error info)
 
@@ -34,7 +34,6 @@ RUNNING (1):
     Started: 2026-01-31 14:30 (15 min ago)
     Commits: 3
     Files changed: 7
-    tmux: active
 
 COMPLETED (2):
   worker-20260131-1200
@@ -58,21 +57,19 @@ Commands:
 ### Step 1: Sync All Running Jobs (CRITICAL - DO THIS FIRST)
 **Before reading or displaying anything**, sync status for all running jobs:
 ```bash
-./.autonomous-workers/scripts/sync-all-status.sh
+python .autonomous-workers/scripts/jobs.py sync
 ```
-This detects completed tmux sessions and auto-updates `jobs.json`.
+This detects completed sessions (via JSONL mtime) and auto-updates `jobs.json`.
 
 ### Step 2: Read Jobs Registry
-```bash
-cat .autonomous-workers/data/jobs.json
-```
+Read `.autonomous-workers/data/jobs.json` using the Read tool.
 
 ### Step 3: Categorize Jobs
-- **Running**: tmux session active
-- **Completed**: tmux ended, exit_code = 0
-- **Failed**: tmux ended, exit_code != 0
-- **Merged**: Already merged to main
-- **Abandoned**: Discarded by user
+- **Running**: status = running
+- **Completed**: status = completed
+- **Failed**: status = failed
+- **Merged**: status = merged
+- **Abandoned**: status = abandoned
 
 ### Step 4: Format Output
 Display categorized jobs with key metrics.
@@ -89,7 +86,7 @@ Shows:
 - All timestamps (created, started, ended)
 - Complete file change list
 - Commit messages
-- Log file tail
+- JSONL path for monitoring
 
 ## Debugging & Monitoring
 
@@ -102,14 +99,6 @@ Shows:
 ./.autonomous-workers/scripts/monitor-jsonl.sh <job-id>
 ```
 Colorized output: TEXT (green), TOOL (cyan), RESULT (dim). Works immediately while the job runs.
-
-### Attach to tmux Session (Alternative)
-```bash
-tmux attach -t <job-id>
-```
-**Press Ctrl+B, then D** to detach without killing the session.
-
-**Note**: The log file (`/tmp/autonomous-<job-id>.log`) is often **empty while running** due to buffering.
 
 ## Related Commands
 

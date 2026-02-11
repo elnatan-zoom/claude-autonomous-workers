@@ -16,8 +16,8 @@ This command launches a background Claude Code process that:
 
 1. Runs in a separate git worktree (full isolation)
 2. Commits changes to a dedicated branch
-3. Executes independently via tmux session
-4. Survives if this session crashes
+3. Executes as a background process via Bash `run_in_background`
+4. Can be monitored via JSONL logs
 
 ## Arguments
 
@@ -35,7 +35,7 @@ When you run `/autonomous-start "Refactor auth module"`:
 2. **Create Worktree**: Sibling directory to current repo
 3. **Create Branch**: `autonomous/worker-20260131-1430-refactor-auth-module`
 4. **Register Job**: Add to `.autonomous-workers/data/jobs.json`
-5. **Launch tmux**: Start Claude Code in background
+5. **Launch Background**: Start Claude Code via Bash `run_in_background`
 6. **Return Immediately**: You can continue working
 
 ## Examples
@@ -68,9 +68,6 @@ After launching:
 
 # Show recent activity (last 30 entries)
 ./.autonomous-workers/scripts/monitor-jsonl.sh worker-20260131-1430-refactor-auth
-
-# Attach to tmux (alternative - requires Ctrl+B, D to detach)
-tmux attach -t worker-20260131-1430-refactor-auth
 ```
 
 ## After Completion
@@ -89,7 +86,7 @@ tmux attach -t worker-20260131-1430-refactor-auth
 ## Important Notes
 
 - **Isolation**: Changes are on a separate branch until merged
-- **Crash Safe**: tmux session survives if this Claude session crashes
+- **Background**: Process runs via Bash `run_in_background: true`
 - **Parallel OK**: Multiple autonomous workers can run simultaneously
 - **Review Required**: Always review changes before merging
 
@@ -160,40 +157,41 @@ Read the template and replace these placeholders:
 Save to a temp file:
 ```bash
 PROMPT_FILE="/tmp/prompt-${JOB_ID}.txt"
-echo "$PROMPT" > "$PROMPT_FILE"
 ```
+Write the prompt content to this file using the Write tool.
 
-### Step 5: Register Job (with prompt for audit)
+### Step 5: Register Job
 ```bash
-./.autonomous-workers/scripts/register-job.sh "$JOB_ID" "$PERSONA" "$TASK_SUMMARY" "autonomous/$JOB_ID" "$WORKTREE_PATH" "$PROMPT_FILE"
+python .autonomous-workers/scripts/jobs.py register "$JOB_ID" "$PERSONA" "$TASK_SUMMARY" "autonomous/$JOB_ID" "$WORKTREE_PATH" "$PROMPT_FILE"
 ```
-This stores the full prompt in jobs.json for debugging/auditing.
 
 ### Step 6: Update Job Status
 ```bash
-./.autonomous-workers/scripts/update-job.sh "$JOB_ID" status running
-./.autonomous-workers/scripts/update-job.sh "$JOB_ID" started_at "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+python .autonomous-workers/scripts/jobs.py update "$JOB_ID" status running
+python .autonomous-workers/scripts/jobs.py update "$JOB_ID" started_at "$(python -c "from datetime import datetime,timezone; print(datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'))")"
 ```
 
-### Step 7: Launch Session
+### Step 7: Launch Worker
+Use the Bash tool with `run_in_background: true`. Do NOT use tmux or nohup.
+
 ```bash
-./.autonomous-workers/scripts/launch-session.sh "$JOB_ID" "$WORKTREE_PATH" "$PROMPT" "$MAX_TURNS"
+cd "$WORKTREE_PATH" && claude --dangerously-skip-permissions --max-turns $MAX_TURNS -p "$(cat $PROMPT_FILE)"
 ```
+
+This launches Claude Code as a background process. The Bash tool returns a task ID for monitoring.
 
 ### Step 8: Detect and Store JSONL Path
 Wait a few seconds for the session to start, then detect the JSONL conversation log:
 ```bash
-sleep 3
-./.autonomous-workers/scripts/detect-jsonl.sh "$JOB_ID" --wait
+python .autonomous-workers/scripts/jobs.py detect-jsonl "$JOB_ID" --wait
 ```
-This stores the JSONL path in jobs.json for monitoring and debugging.
 
 ### Step 9: Report Success
 Output:
 - Job ID
 - Worktree path
-- tmux session name
 - JSONL path (if detected)
+- Background task ID (from Step 7)
 - Commands to monitor/review:
   - `./.autonomous-workers/scripts/monitor-jsonl.sh {job-id} --follow` (recommended)
   - `/autonomous-status`

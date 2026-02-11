@@ -24,39 +24,31 @@ Removes the worktree, deletes the branch, and marks the job as abandoned. All ch
 ## What Happens
 
 1. **Confirm**: Ask user to confirm (unless --force)
-2. **Kill session**: If tmux still running, terminate it
-3. **Remove worktree**: Force remove the directory
-4. **Delete branch**: Force delete the branch
-5. **Update registry**: Mark job as "abandoned"
-6. **Report**: Confirm cleanup complete
+2. **Remove worktree**: Force remove the directory
+3. **Delete branch**: Force delete the branch
+4. **Update registry**: Mark job as "abandoned"
+5. **Report**: Confirm cleanup complete
 
 ## Implementation Steps
 
 ### Step 1: Validate Job Exists
-```bash
-./.autonomous-workers/scripts/check-session.sh "$JOB_ID"
-```
+Read `.autonomous-workers/data/jobs.json` and verify the job exists.
 
 ### Step 2: Confirm (unless --force)
 Ask user to confirm they want to discard all changes.
 
-### Step 3: Kill tmux Session (if running)
-```bash
-tmux kill-session -t "$JOB_ID" 2>/dev/null || true
-```
-
-### Step 4: Remove Worktree and Branch
+### Step 3: Remove Worktree and Branch
 ```bash
 ./.autonomous-workers/scripts/cleanup-worktree.sh "$JOB_ID" --delete-branch --force
 ```
 
-### Step 5: Update Registry
+### Step 4: Update Registry
 ```bash
-./.autonomous-workers/scripts/update-job.sh "$JOB_ID" status abandoned
-./.autonomous-workers/scripts/update-job.sh "$JOB_ID" ended_at "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+python .autonomous-workers/scripts/jobs.py update "$JOB_ID" status abandoned
+python .autonomous-workers/scripts/jobs.py update "$JOB_ID" ended_at "$(python -c "from datetime import datetime,timezone; print(datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'))")"
 ```
 
-### Step 6: Report Completion
+### Step 5: Report Completion
 Confirm all cleanup actions completed.
 
 ## Use Cases
