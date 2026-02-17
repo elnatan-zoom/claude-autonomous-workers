@@ -4,7 +4,14 @@
 # Usage: ./check-session.sh <job-id>
 # Example: ./check-session.sh worker-20260131-1430
 #
-# Returns JSON with session status, commit count, and other info
+# Returns JSON with session status, commit count, and other info.
+# Auto-updates jobs.json when a running job's tmux session has ended.
+#
+# Lineage support:
+#   Reads branch and worktree from jobs.json rather than deriving them
+#   from the job ID. This is necessary for child jobs whose branch and
+#   worktree are inherited from their parent. Falls back to derivation
+#   if the job is not found in jobs.json.
 
 source "$(dirname "$0")/lib.sh"
 
@@ -21,9 +28,23 @@ REPO_NAME="$(basename "$REPO_ROOT")"
 PARENT_DIR="$(dirname "$REPO_ROOT")"
 
 SESSION_NAME="$JOB_ID"
-BRANCH_NAME="autonomous/$JOB_ID"
-WORKTREE_PATH="$PARENT_DIR/${REPO_NAME}-${JOB_ID}"
 LOG_FILE="/tmp/autonomous-${JOB_ID}.log"
+
+# Read branch and worktree from jobs.json (supports child jobs with inherited paths)
+JOBS_FILE="$CW_JOBS_FILE"
+BRANCH_NAME=""
+WORKTREE_PATH=""
+if [ -f "$JOBS_FILE" ]; then
+    BRANCH_NAME=$(jq -r ".jobs[\"$JOB_ID\"].branch // \"\"" "$JOBS_FILE" 2>/dev/null)
+    WORKTREE_PATH=$(jq -r ".jobs[\"$JOB_ID\"].worktree // \"\"" "$JOBS_FILE" 2>/dev/null)
+fi
+# Fall back to derived paths if not found in jobs.json
+if [ -z "$BRANCH_NAME" ]; then
+    BRANCH_NAME="autonomous/$JOB_ID"
+fi
+if [ -z "$WORKTREE_PATH" ]; then
+    WORKTREE_PATH="$PARENT_DIR/${REPO_NAME}-${JOB_ID}"
+fi
 
 # Check tmux session status
 if tmux has-session -t "$SESSION_NAME" 2>/dev/null; then
@@ -83,8 +104,7 @@ else
     STATUS="unknown"
 fi
 
-# Auto-update jobs.json
-JOBS_FILE="$CW_JOBS_FILE"
+# Auto-update jobs.json (JOBS_FILE already set above)
 if [ -f "$JOBS_FILE" ]; then
     STORED_STATUS=$(jq -r ".jobs[\"$JOB_ID\"].status // \"\"" "$JOBS_FILE" 2>/dev/null)
     STORED_COMMITS=$(jq -r ".jobs[\"$JOB_ID\"].commits // 0" "$JOBS_FILE" 2>/dev/null)

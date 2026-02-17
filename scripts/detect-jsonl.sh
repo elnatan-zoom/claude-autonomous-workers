@@ -8,6 +8,12 @@
 #
 # The JSONL path pattern is:
 #   ~/.claude/projects/<mangled-worktree-path>/<session-uuid>.jsonl
+#
+# Lineage support:
+#   Reads the worktree path from jobs.json rather than deriving it from the
+#   job ID. This is necessary for child jobs whose worktree is inherited from
+#   their parent. Uses `ls -t` (most recent first) so a child picks up its
+#   own new JSONL session file, not an older parent's file.
 
 set -e
 
@@ -25,15 +31,23 @@ if [ -z "$JOB_ID" ]; then
     exit 1
 fi
 
-# Construct the expected directory path using derive_jsonl_dir
-REPO_NAME="$(basename "$CW_REPO_ROOT")"
-PARENT_DIR="$(dirname "$CW_REPO_ROOT")"
-WORKTREE_PATH="$PARENT_DIR/${REPO_NAME}-${JOB_ID}"
+# Read worktree from jobs.json (supports child jobs whose worktree differs from ID)
+JOBS_FILE="$CW_JOBS_FILE"
+WORKTREE_PATH=""
+if [ -f "$JOBS_FILE" ]; then
+    WORKTREE_PATH=$(jq -r ".jobs[\"$JOB_ID\"].worktree // \"\"" "$JOBS_FILE" 2>/dev/null)
+fi
+# Fall back to derived path if not found in jobs.json
+if [ -z "$WORKTREE_PATH" ]; then
+    REPO_NAME="$(basename "$CW_REPO_ROOT")"
+    PARENT_DIR="$(dirname "$CW_REPO_ROOT")"
+    WORKTREE_PATH="$PARENT_DIR/${REPO_NAME}-${JOB_ID}"
+fi
 JSONL_DIR="$(derive_jsonl_dir "$WORKTREE_PATH")"
 
-# Find the JSONL file
+# Find the JSONL file (most recent first, so child picks up its own session)
 find_jsonl() {
-    ls "$JSONL_DIR"/*.jsonl 2>/dev/null | head -1
+    ls -t "$JSONL_DIR"/*.jsonl 2>/dev/null | head -1
 }
 
 JSONL_FILE=$(find_jsonl)

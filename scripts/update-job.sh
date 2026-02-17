@@ -4,7 +4,11 @@
 # Usage: ./update-job.sh <job-id> <field> <value>
 # Example: ./update-job.sh worker-20260131-1430 status completed
 #
-# Supported fields: status, ended_at, exit_code, commits, files_changed
+# Supported fields:
+#   String:  status, task, persona, branch, worktree, tmux_session, jsonl_path, parent_id
+#   Date:    ended_at, merged_at, created_at, started_at
+#   Integer: exit_code, commits, generation
+#   Array:   files_changed, children
 
 set -e
 
@@ -41,7 +45,7 @@ fi
 
 # Update the field based on type
 case "$FIELD" in
-    status|task|persona|branch|worktree|tmux_session|jsonl_path)
+    status|task|persona|branch|worktree|tmux_session|jsonl_path|parent_id)
         # String fields
         jq ".jobs[\"$JOB_ID\"].$FIELD = \"$VALUE\"" "$JOBS_FILE" > "${JOBS_FILE}.tmp"
         ;;
@@ -49,11 +53,11 @@ case "$FIELD" in
         # Date fields (strings)
         jq ".jobs[\"$JOB_ID\"].$FIELD = \"$VALUE\"" "$JOBS_FILE" > "${JOBS_FILE}.tmp"
         ;;
-    exit_code|commits)
+    exit_code|commits|generation)
         # Integer fields
         jq ".jobs[\"$JOB_ID\"].$FIELD = $VALUE" "$JOBS_FILE" > "${JOBS_FILE}.tmp"
         ;;
-    files_changed)
+    files_changed|children)
         # Array field - expect JSON array
         jq ".jobs[\"$JOB_ID\"].$FIELD = $VALUE" "$JOBS_FILE" > "${JOBS_FILE}.tmp"
         ;;
