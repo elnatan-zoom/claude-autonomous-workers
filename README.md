@@ -13,6 +13,7 @@ Claude Code is powerful, but it's linear — one thing, then the next. Need more
 - **Crash-safe**: tmux sessions survive if the launcher crashes.
 - **Reviewable**: All changes require human review before merging to main.
 - **Parallel**: Run multiple workers simultaneously without interference.
+- **Iterable**: Continue work on any completed job — child workers reuse the same worktree and branch, with full lineage tracking.
 - **Teams**: Launch a team leader that coordinates multiple sub-agents using Claude Code's [agent teams](https://code.claude.com/docs/en/agent-teams). Run multiple teams in parallel, each in its own worktree.
 
 ## The Bottleneck Shifts
@@ -65,6 +66,24 @@ Or use the real-time JSONL monitor:
 /autonomous-abandon <job-id>   # Discard changes
 ```
 
+### Iterate on completed work
+
+```
+/autonomous-continue <job-id> "fix the edge cases and add tests"
+```
+
+This spawns a child worker in the same worktree and branch. Chain as many iterations as needed — lineage is tracked automatically.
+
+## Updating
+
+Update to the latest version from within any repo where it's installed:
+
+```bash
+./.autonomous-workers/update.sh
+```
+
+This pulls the latest from GitHub and updates scripts, dashboard, templates, and slash commands in place. Your jobs.json and config.json are preserved.
+
 ## Single Workers & Teams
 
 The same `/autonomous-start` command supports both solo workers and full agent teams — just change the prompt.
@@ -99,6 +118,33 @@ You can launch several teams simultaneously, each in its own worktree with its o
 Each team runs independently in its own worktree and branch — no interference between teams or with your main session.
 
 > **Note:** Agent teams require `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1` in your settings or environment. See the [Agent Teams Documentation](https://code.claude.com/docs/en/agent-teams) for setup details.
+
+## Job Lineage (Continue)
+
+When a worker finishes, you don't have to start from scratch. Use `/autonomous-continue` to send another worker into the same worktree to iterate on the result.
+
+```
+/autonomous-start "Build the API endpoint"
+# ... worker completes ...
+
+/autonomous-continue worker-20260206-1430-build-api "Add input validation"
+# ... child worker completes, building on parent's commits ...
+
+/autonomous-continue worker-20260206-1445-add-validation-cont1 "Add unit tests"
+# ... grandchild worker adds tests on top of everything ...
+
+/autonomous-merge worker-20260206-1500-add-tests-cont2    # Merges the whole chain
+```
+
+**How it works:**
+- Child jobs reuse the parent's worktree and branch — no new directories or branches created
+- Each job tracks its `parent_id`, `children`, and `generation` depth
+- Only one worker can run in a worktree at a time (enforced automatically)
+- Merging a child marks all completed ancestors as merged too
+- Abandoning a child preserves the worktree if the parent still exists
+- The dashboard shows lineage breadcrumbs, generation badges, and dashed timeline bars for children
+
+See [LINEAGE.md](LINEAGE.md) for the full guide.
 
 ## Dashboard
 
@@ -148,14 +194,17 @@ Your Repo
 │   ├── dashboard/
 │   │   └── dashboard.py           # Web dashboard (zero dependencies)
 │   ├── templates/
-│   │   ├── worker-prompt.md       # Prompt template with placeholders
-│   │   └── claude-md-snippet.md   # CLAUDE.md documentation block
+│   │   ├── worker-prompt.md           # Prompt template for new jobs
+│   │   ├── worker-prompt-continue.md  # Prompt template for continuation jobs
+│   │   └── claude-md-snippet.md       # CLAUDE.md documentation block
+│   ├── update.sh                      # Self-updater (fetches latest from GitHub)
 │   └── data/
 │       └── jobs.json              # Job registry (gitignored)
 ├── .claude/commands/
 │   ├── autonomous-start.md        # /autonomous-start slash command
 │   ├── autonomous-status.md       # /autonomous-status
 │   ├── autonomous-review.md       # /autonomous-review
+│   ├── autonomous-continue.md      # /autonomous-continue
 │   ├── autonomous-merge.md        # /autonomous-merge
 │   └── autonomous-abandon.md      # /autonomous-abandon
 └── ...your code...
@@ -170,13 +219,19 @@ flowchart TD
     running --> completed(completed)
     running --> failed(failed)
     completed --> check{ready to review?}
-    check -- "no — iterate on worktree" --> completed
+    check -- "no — iterate" --> continue([/autonomous-continue])
+    continue --> child_pending(child: pending)
+    child_pending --> child_running(child: running)
+    child_running --> completed
     check -- yes --> review([/autonomous-review])
     review --> merge([/autonomous-merge]) --> merged(merged)
     review --> abandon([/autonomous-abandon]) --> abandoned(abandoned)
 ```
 
-After a job completes, the worktree and branch are still available. You can `cd` into the worktree, make manual edits or additional commits, and even launch another worker session there before reviewing. Only run `/autonomous-review` when you're satisfied with the result.
+After a job completes, the worktree and branch persist. You have three options:
+1. **Continue**: `/autonomous-continue <id> "task"` spawns a child worker in the same worktree
+2. **Manual edits**: `cd` into the worktree and make changes yourself
+3. **Review**: `/autonomous-review <id>` when you're satisfied with the result
 
 ## How Workers Stay Isolated
 
@@ -204,6 +259,7 @@ When `/autonomous-start` runs:
 | Command | Description |
 |---------|-------------|
 | `/autonomous-start "task"` | Launch a background worker |
+| `/autonomous-continue <id> "task"` | Continue work on a completed job |
 | `/autonomous-status` | Check all worker status |
 | `/autonomous-review <id>` | Review changes before merge |
 | `/autonomous-merge <id>` | Merge and cleanup |
@@ -237,6 +293,9 @@ tmux attach -t <job-id>
 | JSONL not found | Worker may still be starting -- wait 10-30 seconds |
 | Dashboard port in use | `CLAUDE_WORKERS_PORT=9000 python3 .autonomous-workers/dashboard/dashboard.py` |
 | Worktree conflicts | `git worktree prune` to clean stale references |
+| Continue blocked | Another job is running in the worktree -- wait for it or abandon it |
+| Can't abandon child worktree | Worktree is shared with parent/siblings -- abandon all jobs in the chain first |
+| Branch not deleted on abandon | Expected for child jobs -- branch belongs to the parent lineage |
 
 ## Uninstall
 

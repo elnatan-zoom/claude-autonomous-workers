@@ -46,11 +46,7 @@ rm -rf "$CW_DIR"
 
 # 2. Remove slash commands
 echo "Removing slash commands..."
-rm -f "$TARGET_DIR/.claude/commands/autonomous-start.md"
-rm -f "$TARGET_DIR/.claude/commands/autonomous-status.md"
-rm -f "$TARGET_DIR/.claude/commands/autonomous-review.md"
-rm -f "$TARGET_DIR/.claude/commands/autonomous-merge.md"
-rm -f "$TARGET_DIR/.claude/commands/autonomous-abandon.md"
+rm -f "$TARGET_DIR/.claude/commands/autonomous-"*.md
 
 # 3. Note about CLAUDE.md
 echo ""

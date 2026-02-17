@@ -56,6 +56,10 @@ echo "Copying templates..."
 mkdir -p "$CW_DIR/templates"
 cp "$SOURCE_DIR/templates/"*.md "$CW_DIR/templates/"
 
+echo "Copying updater..."
+cp "$SOURCE_DIR/update.sh" "$CW_DIR/update.sh"
+chmod +x "$CW_DIR/update.sh"
+
 # 2. Initialize data directory
 echo "Initializing data..."
 mkdir -p "$CW_DIR/data"
@@ -109,7 +113,21 @@ MARKER="### Autonomous Workers"
 
 if [ -f "$CLAUDE_MD" ]; then
     if grep -q "$MARKER" "$CLAUDE_MD"; then
-        echo "CLAUDE.md already contains autonomous workers section (skipping)"
+        echo "Replacing autonomous workers section in CLAUDE.md..."
+        # Extract everything before the marker
+        BEFORE="$(sed -n "/$MARKER/q;p" "$CLAUDE_MD")"
+        # Extract everything after the section (next ### heading or EOF)
+        AFTER="$(sed -n "/$MARKER/,\$p" "$CLAUDE_MD" | tail -n +2 | sed -n '/^### /,$p')"
+        # Rebuild: before + snippet + after
+        {
+            printf '%s\n' "$BEFORE"
+            cat "$SNIPPET_FILE"
+            if [ -n "$AFTER" ]; then
+                echo ""
+                printf '%s\n' "$AFTER"
+            fi
+        } > "$CLAUDE_MD.tmp"
+        mv "$CLAUDE_MD.tmp" "$CLAUDE_MD"
     else
         echo "Appending autonomous workers section to CLAUDE.md..."
         echo "" >> "$CLAUDE_MD"
@@ -150,6 +168,7 @@ echo "  Dashboard:  $CW_DIR/dashboard/"
 echo "  Templates:  $CW_DIR/templates/"
 echo "  Data:       $CW_DIR/data/"
 echo "  Config:     $CW_DIR/config.json"
+echo "  Updater:    $CW_DIR/update.sh"
 echo "  Commands:   $TARGET_DIR/.claude/commands/autonomous-*.md"
 echo ""
 echo "Dashboard:"

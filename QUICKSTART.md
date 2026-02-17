@@ -8,14 +8,21 @@ cd claude-autonomous-workers
 ./install.sh /path/to/your/repo
 ```
 
+## Update
+
+```bash
+./.autonomous-workers/update.sh
+```
+
 ## Commands
 
 ```
-/autonomous-start "task"         Launch worker
-/autonomous-status               Check all workers
-/autonomous-review <job-id>      Review changes
-/autonomous-merge <job-id>       Merge to main
-/autonomous-abandon <job-id>     Discard changes
+/autonomous-start "task"                    Launch worker
+/autonomous-continue <job-id> "task"        Continue work on completed job
+/autonomous-status                          Check all workers
+/autonomous-review <job-id>                 Review changes
+/autonomous-merge <job-id>                  Merge to main
+/autonomous-abandon <job-id>                Discard changes
 ```
 
 ## Job ID Format
@@ -58,6 +65,18 @@ python3 .autonomous-workers/dashboard/dashboard.py
 - `jq`
 - `git`
 - `python3` (for dashboard, stdlib only)
+
+## Iterate on Completed Work
+
+After a job completes, send another worker to continue where it left off:
+
+```
+/autonomous-continue worker-20260131-1430-refactor-auth "add edge case tests"
+```
+
+The child reuses the parent's worktree and branch. Chain as many iterations as needed — lineage is tracked in `jobs.json` and visible in the dashboard.
+
+See [LINEAGE.md](LINEAGE.md) for details.
 
 ## Worker Isolation Rules
 
