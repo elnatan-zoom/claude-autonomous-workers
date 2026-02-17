@@ -398,8 +398,8 @@ tbody td { padding: 7px 12px; vertical-align: top; }
   </div>
 </div>
 
-<div class="section"><div class="section-title">Needs Review</div><div id="needs-review"></div></div>
 <div class="section"><div class="section-title">Live</div><div id="active"></div></div>
+<div class="section"><div class="section-title">Needs Review</div><div id="needs-review"></div></div>
 <div class="section"><div class="section-title">Recent Work</div><div id="timeline"></div></div>
 <div class="section"><div class="section-title">Performance</div><div id="performance"></div></div>
 <div class="section"><div class="section-title">All Jobs</div><div id="history"></div></div>
@@ -448,6 +448,9 @@ function renderStatusLine() {
   const recent = JOBS.filter(j => j.status==='merged' && j.merged_at && new Date(j.merged_at).getTime()>week);
   const recentCommits = recent.reduce((a,j)=>a+(j.commits||0),0);
   if (recent.length) parts.push('Last 7 days: <strong>' + recent.length + ' done</strong>, ' + recentCommits + ' commits');
+  // Count active lineage chains (root jobs that have children)
+  const chains = JOBS.filter(j => (j.children||[]).length > 0 && !j.parent_id).length;
+  if (chains > 0) parts.push(chains + ' lineage chain' + (chains!==1?'s':''));
   parts.push('<strong>' + STATS.total + '</strong> total jobs');
   el.innerHTML = parts.join(' &middot; ');
 }
@@ -462,9 +465,21 @@ function renderNeedsReview() {
     const eid = escHtml(j.id);
     const dur = j.duration_min != null ? fmtDuration(j.duration_min) : "-";
     const files = j.files_changed && j.files_changed.length ? j.files_changed : [];
-    html += '<div class="review-card"><div class="rc-top"><span class="rc-dot"></span><div class="rc-body"><div class="rc-id">' + eid + '</div><div class="rc-task">' + escHtml(j.task) + '</div><div class="rc-meta"><span>' + escHtml(j.persona) + '</span><span>' + dur + '</span><span>' + (j.commits||0) + ' commits</span><span>' + files.length + ' files</span><span>' + fmtDate(j.created_at) + '</span></div></div><div class="rc-actions">'
+    html += '<div class="review-card"><div class="rc-top"><span class="rc-dot"></span><div class="rc-body"><div class="rc-id">' + eid + (j.generation > 0 ? ' <span style="color:var(--text3);font-size:10px;font-weight:400">[child gen ' + j.generation + ']</span>' : '') + '</div><div class="rc-task">' + escHtml(j.task) + '</div><div class="rc-meta"><span>' + escHtml(j.persona) + '</span><span>' + dur + '</span><span>' + (j.commits||0) + ' commits</span><span>' + files.length + ' files</span><span>' + fmtDate(j.created_at) + '</span></div>';
+    // Lineage breadcrumb
+    if (j.parent_id) {
+      var chain = [], cur = j;
+      while (cur && cur.parent_id) { var p = JOBS.find(function(x){return x.id===cur.parent_id}); if (!p) break; chain.unshift(p); cur = p; }
+      if (chain.length) {
+        html += '<div style="margin-top:4px;font-size:10px;color:var(--text3)">Lineage: ';
+        chain.forEach(function(a,i) { html += '<span style="color:var(--accent2)">' + escHtml(a.id) + '</span>'; if (i<chain.length-1) html += ' &rarr; '; });
+        html += ' &rarr; <span style="color:var(--green)">' + eid + '</span></div>';
+      }
+    }
+    html += '</div><div class="rc-actions">'
       + '<button class="copy-btn" onclick="copyCmd(this,\'/autonomous-review ' + eid + '\')">review</button>'
       + '<button class="copy-btn" onclick="copyCmd(this,\'/autonomous-merge ' + eid + '\')">merge</button>'
+      + '<button class="copy-btn" onclick="copyCmd(this,\'/autonomous-continue ' + eid + ' \\x22...\\x22\')">continue</button>'
       + '<button class="copy-btn" onclick="copyCmd(this,\'/autonomous-abandon ' + eid + '\')">abandon</button>'
       + '</div></div>';
     html += '<div class="rc-summary" id="summary-' + eid + '" data-prompt="' + escHtml(j.prompt || '') + '"><div style="padding:8px 12px;color:var(--text3);font-size:12px">Loading summary...</div></div>';
@@ -874,7 +889,10 @@ function renderTimeline() {
     for (const it of items) {
       const c = STATUS_COLORS[it.j.status]||"#888";
       const top = it.row * ROW_H + 2;
-      bars += '<div class="lane-bar" style="left:'+it.l+'%;width:'+it.w+'%;top:'+top+'px;background:'+c+'" data-tt-id="'+escHtml(it.j.id)+'" data-tt-task="'+escHtml((it.j.task||"").substring(0,80))+'" data-tt-meta="'+fmtDate(it.j.created_at)+' \u00b7 '+statusLabel(it.j.status)+(it.j.duration_min!=null?' \u00b7 '+fmtDuration(it.j.duration_min):'')+'" onmouseenter="showTlTooltip(event)" onmouseleave="hideTlTooltip()"></div>';
+      var barStyle = 'left:'+it.l+'%;width:'+it.w+'%;top:'+top+'px;background:'+c;
+      if (it.j.parent_id) barStyle += ';border:1px dashed rgba(255,255,255,0.3)';
+      var ttMeta = fmtDate(it.j.created_at)+' \u00b7 '+statusLabel(it.j.status)+(it.j.duration_min!=null?' \u00b7 '+fmtDuration(it.j.duration_min):'')+(it.j.parent_id?' \u00b7 Parent: '+escHtml(it.j.parent_id):'');
+      bars += '<div class="lane-bar" style="'+barStyle+'" data-tt-id="'+escHtml(it.j.id)+'" data-tt-task="'+escHtml((it.j.task||"").substring(0,80))+'" data-tt-meta="'+ttMeta+'" onmouseenter="showTlTooltip(event)" onmouseleave="hideTlTooltip()"></div>';
     }
     lanes += '<div class="swim-lane"><span class="lane-label">'+escHtml(p)+'</span><div class="lane-track" style="height:'+trackH+'px">'+bars+'</div></div>';
   }
@@ -977,16 +995,27 @@ function renderHistory() {
   for (const c of cols) { const a = sortCol===c.key?(sortDir===1?" \u25b4":" \u25be"):""; html += '<th onclick="toggleSort(\''+c.key+'\')">'+c.label+'<span class="sort-arrow">'+a+'</span></th>'; }
   html += '</tr></thead><tbody>';
   for (const j of filtered) {
+    // Lineage badge for Job ID cell
+    var idBadge = '';
+    if (j.parent_id && j.generation > 0) idBadge = ' <span style="font-size:9px;padding:1px 5px;border-radius:8px;background:var(--accent)20;color:var(--accent2)">gen '+j.generation+'</span>';
+    else if ((j.children||[]).length > 0) idBadge = ' <span style="font-size:9px;padding:1px 5px;border-radius:8px;background:var(--purple)20;color:var(--purple)">'+(j.children||[]).length+' child'+(j.children.length!==1?'ren':'')+'</span>';
+    var idPad = j.parent_id ? 'padding-left:24px;' : '';
     html += '<tr onclick="toggleDetails(\''+escHtml(j.id)+'\')">'
-      + '<td style="font-family:var(--mono);font-size:11px;white-space:nowrap">'+escHtml(j.id)+'</td>'
+      + '<td style="font-family:var(--mono);font-size:11px;white-space:nowrap;'+idPad+'">'+escHtml(j.id)+idBadge+'</td>'
       + '<td style="text-transform:capitalize">'+escHtml(j.persona)+'</td>'
       + '<td class="task-cell" title="'+escHtml(j.task)+'">'+escHtml(j.task)+'</td>'
       + '<td>'+statusBadge(j.status)+'</td>'
       + '<td style="white-space:nowrap;font-family:var(--mono);font-size:11px">'+fmtDate(j.created_at)+'</td>'
       + '<td style="font-family:var(--mono);font-size:11px">'+fmtDuration(j.duration_min)+'</td>'
       + '<td style="font-family:var(--mono);font-size:11px">'+(j.commits||0)+'</td></tr>';
+    // Details row with lineage info
+    var detailsExtra = '';
+    if (j.parent_id) detailsExtra += '<dt>Parent</dt><dd>'+escHtml(j.parent_id)+'</dd>';
+    if ((j.children||[]).length > 0) detailsExtra += '<dt>Children</dt><dd>'+(j.children||[]).map(escHtml).join(', ')+'</dd>';
+    if (j.generation > 0) detailsExtra += '<dt>Generation</dt><dd>'+j.generation+'</dd>';
     html += '<tr class="details-row" id="details-'+escHtml(j.id)+'"><td colspan="7"><div class="details-grid">'
       + '<dt>Branch</dt><dd>'+escHtml(j.branch)+'</dd><dt>Started</dt><dd>'+fmtDate(j.started_at)+'</dd><dt>Ended</dt><dd>'+fmtDate(j.ended_at)+'</dd><dt>Merged</dt><dd>'+fmtDate(j.merged_at)+'</dd><dt>Worktree</dt><dd>'+escHtml(j.worktree)+'</dd><dt>Files</dt><dd>'+(j.files_changed&&j.files_changed.length?j.files_changed.map(escHtml).join(", "):"none")+'</dd>'
+      + detailsExtra
       + '</div>'+(j.prompt?'<div style="margin-top:8px"><span style="font-size:10px;color:var(--text3);text-transform:uppercase;letter-spacing:0.04em">Prompt</span><div class="prompt-text">'+escHtml(j.prompt)+'</div></div>':'')+'</td></tr>';
   }
   html += '</tbody></table></div><div class="footer-stats"><span>'+filtered.length+' of '+JOBS.length+' jobs</span><span>avg '+fmtDuration(ad)+'</span><span>'+tc+' commits</span></div>';
