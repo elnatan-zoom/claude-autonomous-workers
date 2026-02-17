@@ -46,9 +46,18 @@ tmux kill-session -t "$JOB_ID" 2>/dev/null || true
 ```
 
 ### Step 4: Remove Worktree and Branch
+Check if this job has a `parent_id`. If so, skip `--delete-branch` (branch belongs to parent lineage):
 ```bash
-./.autonomous-workers/scripts/cleanup-worktree.sh "$JOB_ID" --delete-branch --force
+PARENT_ID=$(jq -r ".jobs[\"$JOB_ID\"].parent_id // \"\"" .autonomous-workers/data/jobs.json)
+if [ -n "$PARENT_ID" ] && [ "$PARENT_ID" != "null" ]; then
+    # Child job: don't delete branch (owned by parent lineage)
+    # cleanup-worktree.sh will also guard against worktree removal if other jobs use it
+    ./.autonomous-workers/scripts/cleanup-worktree.sh "$JOB_ID" --force
+else
+    ./.autonomous-workers/scripts/cleanup-worktree.sh "$JOB_ID" --delete-branch --force
+fi
 ```
+Note: `cleanup-worktree.sh` has built-in guards — it checks for shared worktree usage and skips removal if other active jobs share the worktree.
 
 ### Step 5: Update Registry
 ```bash
@@ -85,6 +94,7 @@ Confirm all cleanup actions completed.
 ## Related Commands
 
 - `/autonomous-start` - Launch new worker
+- `/autonomous-continue` - Continue work on existing job
 - `/autonomous-status` - Check all workers
 - `/autonomous-review` - Review changes
 - `/autonomous-merge` - Merge to main

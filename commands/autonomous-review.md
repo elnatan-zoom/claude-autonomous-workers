@@ -54,9 +54,10 @@ Changed Files (7):
 Merge Status: Clean (no conflicts)
 
 Actions:
-  /autonomous-merge worker-20260131-1430     Approve & merge to main
-  /autonomous-abandon worker-20260131-1430   Discard all changes
-  /autonomous-review worker-20260131-1430 --diff   Show full diff
+  /autonomous-merge worker-20260131-1430          Approve & merge to main
+  /autonomous-continue worker-20260131-1430 "task" Send another worker to iterate
+  /autonomous-abandon worker-20260131-1430        Discard all changes
+  /autonomous-review worker-20260131-1430 --diff  Show full diff
 ```
 
 ## Implementation Steps
@@ -108,9 +109,17 @@ Options:
   4. /autonomous-abandon to discard all changes
 ```
 
+### Step 7: Show Lineage (if applicable)
+If the job has a `parent_id`, show the lineage chain:
+```
+Lineage: worker-20260206-1430-build-api -> worker-20260206-1445-add-validation-cont1 (this job)
+```
+If the job has `children`, list them with their status.
+
 ## Related Commands
 
 - `/autonomous-start` - Launch new worker
+- `/autonomous-continue` - Continue work on this job
 - `/autonomous-status` - Check all workers
 - `/autonomous-merge` - Merge to main
 - `/autonomous-abandon` - Discard changes

@@ -43,14 +43,22 @@ COMPLETED (2):
     Commits: 5
     Files changed: 12
     Ready for review
+  worker-20260206-1445-add-tests-cont1 [child gen 1]
+    Task: Add unit tests for the endpoint
+    Parent: worker-20260206-1430-build-api
+    Duration: 5 min
+    Commits: 8 (total on branch)
+    Files changed: 4
+    Ready for review
 
 FAILED (0):
   (none)
 
 Commands:
-  /autonomous-review <job-id>   Review changes
-  /autonomous-merge <job-id>    Merge to main
-  /autonomous-abandon <job-id>  Discard changes
+  /autonomous-review <job-id>     Review changes
+  /autonomous-merge <job-id>      Merge to main
+  /autonomous-continue <job-id>   Continue work on this job
+  /autonomous-abandon <job-id>    Discard changes
 ```
 
 ## Implementation Steps
@@ -77,6 +85,12 @@ cat .autonomous-workers/data/jobs.json
 ### Step 4: Format Output
 Display categorized jobs with key metrics.
 
+**Lineage display rules:**
+- Child jobs (those with `parent_id`) show a `[child gen N]` suffix after the job ID
+- In the detailed view, child jobs show `Parent: <parent-id>`
+- Root jobs with children show their children count
+- Child jobs are indented under their parent when both appear in the same status category
+
 ## Detailed View
 
 For a specific job:
@@ -90,6 +104,9 @@ Shows:
 - Complete file change list
 - Commit messages
 - Log file tail
+- Parent job ID (if child)
+- Children job IDs (if any)
+- Generation depth
 
 ## Debugging & Monitoring
 
@@ -114,6 +131,7 @@ tmux attach -t <job-id>
 ## Related Commands
 
 - `/autonomous-start` - Launch new worker
+- `/autonomous-continue` - Continue work on existing job
 - `/autonomous-review` - Review changes
 - `/autonomous-merge` - Merge to main
 - `/autonomous-abandon` - Discard changes

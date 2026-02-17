@@ -82,6 +82,9 @@ tmux attach -t worker-20260131-1430-refactor-auth
 # If approved, merge to main
 /autonomous-merge worker-20260131-1430-refactor-auth
 
+# Or iterate — send another worker to continue the work
+/autonomous-continue worker-20260131-1430-refactor-auth "fix failing tests and add edge cases"
+
 # Or discard changes
 /autonomous-abandon worker-20260131-1430-refactor-auth
 ```
@@ -201,6 +204,7 @@ Output:
 
 ## Related Commands
 
+- `/autonomous-continue` - Continue work on a completed job
 - `/autonomous-status` - Check all worker status
 - `/autonomous-review` - Review job changes
 - `/autonomous-merge` - Merge and cleanup

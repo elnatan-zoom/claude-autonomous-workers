@@ -45,6 +45,18 @@ Verify:
 - Status is completed (not running)
 - Branch exists
 
+**Lineage check**: If job has children, verify none are `running`:
+```bash
+CHILDREN=$(jq -r ".jobs[\"$JOB_ID\"].children // [] | .[]" .autonomous-workers/data/jobs.json)
+for CHILD in $CHILDREN; do
+    CHILD_STATUS=$(jq -r ".jobs[\"$CHILD\"].status" .autonomous-workers/data/jobs.json)
+    if [ "$CHILD_STATUS" = "running" ]; then
+        echo "Error: Child job $CHILD is still running. Wait for it to complete or abandon it first."
+        exit 1
+    fi
+done
+```
+
 ### Step 2: Ensure Clean Main
 ```bash
 git status --porcelain
@@ -83,6 +95,21 @@ If conflicts:
 ./.autonomous-workers/scripts/update-job.sh "$JOB_ID" merged_at "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 ```
 
+**Lineage cascade**: Walk up the parent chain. For each ancestor with status `completed`, mark as `merged`:
+```bash
+CURRENT="$JOB_ID"
+while true; do
+    PARENT=$(jq -r ".jobs[\"$CURRENT\"].parent_id // \"\"" .autonomous-workers/data/jobs.json)
+    if [ -z "$PARENT" ] || [ "$PARENT" = "null" ]; then break; fi
+    PARENT_STATUS=$(jq -r ".jobs[\"$PARENT\"].status" .autonomous-workers/data/jobs.json)
+    if [ "$PARENT_STATUS" = "completed" ]; then
+        ./.autonomous-workers/scripts/update-job.sh "$PARENT" status merged
+        ./.autonomous-workers/scripts/update-job.sh "$PARENT" merged_at "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    fi
+    CURRENT="$PARENT"
+done
+```
+
 ### Step 8: Report Success
 Show merge summary and confirmation.
 
@@ -110,6 +137,7 @@ If conflicts and no auto-resolve flag:
 ## Related Commands
 
 - `/autonomous-start` - Launch new worker
+- `/autonomous-continue` - Continue work on existing job
 - `/autonomous-status` - Check all workers
 - `/autonomous-review` - Review changes
 - `/autonomous-abandon` - Discard changes
