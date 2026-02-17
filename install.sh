@@ -66,6 +66,37 @@ else
     echo "  Keeping existing jobs.json"
 fi
 
+# 3. Create config.json (port + tmux session name)
+CONFIG_FILE="$CW_DIR/config.json"
+REPO_NAME="$(basename "$TARGET_DIR")"
+if [ ! -f "$CONFIG_FILE" ]; then
+    # Auto-pick port: scan sibling repos for existing config.json files, find next available
+    BASE_PORT=8420
+    USED_PORTS=""
+    PARENT_DIR="$(dirname "$TARGET_DIR")"
+    for sibling_config in "$PARENT_DIR"/*/.autonomous-workers/config.json; do
+        [ -f "$sibling_config" ] || continue
+        p=$(python3 -c "import json; print(json.load(open('$sibling_config')).get('port',''))" 2>/dev/null)
+        [ -n "$p" ] && USED_PORTS="$USED_PORTS $p"
+    done
+    PORT=$BASE_PORT
+    while echo "$USED_PORTS" | grep -qw "$PORT"; do
+        PORT=$((PORT + 1))
+    done
+    TMUX_NAME="${REPO_NAME}-dashboard"
+    cat > "$CONFIG_FILE" <<EOJSON
+{
+  "port": $PORT,
+  "tmux_session": "$TMUX_NAME"
+}
+EOJSON
+    echo "  Created config.json (port=$PORT, tmux=$TMUX_NAME)"
+else
+    PORT=$(python3 -c "import json; print(json.load(open('$CONFIG_FILE')).get('port','8420'))" 2>/dev/null)
+    TMUX_NAME=$(python3 -c "import json; print(json.load(open('$CONFIG_FILE')).get('tmux_session','dashboard'))" 2>/dev/null)
+    echo "  Keeping existing config.json (port=$PORT, tmux=$TMUX_NAME)"
+fi
+
 # 3. Copy slash commands
 echo "Copying slash commands..."
 mkdir -p "$TARGET_DIR/.claude/commands"
@@ -99,12 +130,14 @@ if [ -f "$GITIGNORE" ]; then
         echo "# Autonomous workers runtime data" >> "$GITIGNORE"
         echo ".autonomous-workers/data/jobs.json" >> "$GITIGNORE"
         echo ".autonomous-workers/data/dashboard.html" >> "$GITIGNORE"
+        echo ".autonomous-workers/config.json" >> "$GITIGNORE"
         echo "Updated .gitignore"
     fi
 else
     echo "# Autonomous workers runtime data" > "$GITIGNORE"
     echo ".autonomous-workers/data/jobs.json" >> "$GITIGNORE"
     echo ".autonomous-workers/data/dashboard.html" >> "$GITIGNORE"
+    echo ".autonomous-workers/config.json" >> "$GITIGNORE"
     echo "Created .gitignore"
 fi
 
@@ -116,7 +149,12 @@ echo "  Scripts:    $CW_DIR/scripts/"
 echo "  Dashboard:  $CW_DIR/dashboard/"
 echo "  Templates:  $CW_DIR/templates/"
 echo "  Data:       $CW_DIR/data/"
+echo "  Config:     $CW_DIR/config.json"
 echo "  Commands:   $TARGET_DIR/.claude/commands/autonomous-*.md"
+echo ""
+echo "Dashboard:"
+echo "  Port: $PORT  (http://127.0.0.1:$PORT)"
+echo "  tmux: $TMUX_NAME"
 echo ""
 echo "Quick start:"
 echo "  /autonomous-start \"your task description\""

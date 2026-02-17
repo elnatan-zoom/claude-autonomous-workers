@@ -31,6 +31,7 @@ if not _DATA_DIR.exists():
     _DATA_DIR = SCRIPT_DIR / "data"
 JOBS_PATH = _DATA_DIR / "jobs.json"
 OUTPUT_PATH = _DATA_DIR / "dashboard.html"
+REPO_NAME = SCRIPT_DIR.parent.parent.name  # e.g. "zre-projects", "ak-gtd"
 
 STATUS_COLORS = {
     "running": "#3b82f6",
@@ -131,7 +132,7 @@ class DashboardGenerator:
 
     def render_html(self):
         status_colors_json = json.dumps(STATUS_COLORS)
-        return HTML_TEMPLATE.replace("{{STATUS_COLORS}}", status_colors_json)
+        return HTML_TEMPLATE.replace("{{STATUS_COLORS}}", status_colors_json).replace("{REPO_NAME}", REPO_NAME)
 
     def get_data(self):
         """Re-read jobs.json and return fresh data payload."""
@@ -152,7 +153,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Autonomous Workers</title>
+<title>Autonomous Workers — {REPO_NAME}</title>
 <style>
 :root {
   --bg: #101014; --surface: #18181c; --surface2: #1f1f25; --border: #27272e;
@@ -384,7 +385,7 @@ tbody td { padding: 7px 12px; vertical-align: top; }
 <body>
 
 <div class="header">
-  <h1>Autonomous Workers</h1>
+  <h1>Autonomous Workers <span style="color:var(--accent2);font-weight:400;font-size:14px">&mdash; {REPO_NAME}</span></h1>
   <p style="color:var(--text2);font-size:12px;margin:4px 0 10px;max-width:680px;line-height:1.5">Background Claude Code agents running in isolated git worktrees. Each worker operates on a dedicated branch &mdash; changes are reviewed and merged into main independently.</p>
   <p><button id="refresh-btn" class="copy-btn" onclick="loadData()" style="margin-right:6px">refresh</button> <span style="color:var(--text3);font-size:11px">Last updated: <span id="refresh-ts">-</span></span></p>
   <div id="status-line" class="status-line"></div>
@@ -1030,8 +1031,14 @@ loadData();
 </html>"""
 
 
-PORT = int(os.environ.get("CLAUDE_WORKERS_PORT", "8420"))
-TMUX_SESSION = "dashboard"
+# Load port and tmux session name from config, with sensible defaults
+_CONFIG_PATH = SCRIPT_DIR.parent / "config.json"
+_config = {}
+if _CONFIG_PATH.exists():
+    with open(_CONFIG_PATH) as _f:
+        _config = json.load(_f)
+PORT = int(os.environ.get("CLAUDE_WORKERS_PORT", str(_config.get("port", 8420))))
+TMUX_SESSION = _config.get("tmux_session", f"{REPO_NAME}-dashboard")
 
 
 def _extract_summary(jsonl_path, worktree, files_changed):
